@@ -29,6 +29,15 @@ h3.mb-3(translate) Appearance
 
         .form-line
             .header
+                .title(translate) Arabic shaping and bidirectional text
+                .description(translate) Connect Arabic letters and lay out mixed RTL/LTR lines correctly
+            toggle(
+                [(ngModel)]='config.store.terminal.bidirectionalText',
+                (ngModelChange)='config.save()',
+            )
+
+        .form-line
+            .header
                 .title(translate) Normal font weight
             input.form-control(
                 type='number',

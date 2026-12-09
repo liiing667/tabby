@@ -1,0 +1,47 @@
+/*
+ * Bidirectional overlay.
+ *
+ * The overlay is strictly visual: it never receives pointer or focus events,
+ * leaving xterm's textarea, mouse reporting and native selection intact.
+ * Every glyph is a real text node (never an image), positioned exactly on
+ * the fixed-width grid so color runs and cell boundaries stay aligned.
+ */
+.tabby-bidi-container {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+    z-index: 4;
+}
+
+.tabby-bidi-screen {
+    position: relative;
+    margin: 0;
+    padding: 0;
+}
+
+.tabby-bidi-row {
+    position: absolute;
+    left: 0;
+    margin: 0;
+    padding: 0;
+    white-space: pre;
+    font-variant-ligatures: contextual;
+    font-feature-settings: "liga" 1, "calt" 1;
+    unicode-bidi: plaintext;
+}
+
+.tabby-bidi-cell {
+    position: absolute;
+    top: 0;
+    display: inline-block;
+    margin: 0;
+    padding: 0;
+    text-align: center;
+    white-space: pre;
+    /* Presentation forms already carry the joining shape; never let the
+       browser reorder or reshape the individual grid cells. */
+    unicode-bidi: isolate;
+}

@@ -65,6 +65,8 @@ export class TerminalConfigProvider extends ConfigProvider {
             minimumContrastRatio: 4,
             paletteGenerate: false,
             paletteHarmonious: false,
+            // Arabic shaping and bidirectional (RTL) rendering overlay.
+            bidirectionalText: true,
             replaceNewlinesWithSpacesOnPaste: false,
             trimWhitespaceOnPaste: true,
         },

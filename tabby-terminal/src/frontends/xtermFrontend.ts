@@ -19,6 +19,8 @@ import { BaseTerminalProfile } from '../api/interfaces'
 import { getXtermBackgroundColor } from '../helpers'
 import { generatePalette } from '../generatePalette'
 import { disposeWebglAddon } from './webglAddon'
+import { BidiAddon } from './bidi'
+import './bidi/bidiAddon.css'
 import './xterm.css'
 
 const COLOR_NAMES = [
@@ -108,6 +110,7 @@ export class XTermFrontend extends Frontend {
     private serializeAddon = new SerializeAddon()
     private ligaturesAddon?: LigaturesAddon
     private webGLAddon?: WebglAddon
+    private bidiAddon?: BidiAddon
     private opened = false
     private resizeObserver?: any
     private hostEventHandlers?: {
@@ -403,6 +406,12 @@ export class XTermFrontend extends Frontend {
         this.xterm.open(host)
         this.opened = true
 
+        // Arabic shaping / bidirectional rendering. The addon is purely a
+        // visual overlay on top of xterm's own renderer, so the PTY buffer,
+        // keyboard handling, mouse reporting and native selection are all
+        // retained and copied text keeps its original logical order.
+        this.syncBidiAddon()
+
         // Work around font loading bugs
         await new Promise(resolve => setTimeout(resolve, this.hostApp.platform === Platform.Web ? 1000 : 0))
         if (!this.isAttachActive()) {
@@ -570,6 +579,8 @@ export class XTermFrontend extends Frontend {
         }
         super.destroy()
         disposeWebglAddon(this.webGLAddon)
+        this.bidiAddon?.dispose()
+        this.bidiAddon = undefined
         this.xterm.dispose()
     }
 
@@ -775,6 +786,10 @@ export class XTermFrontend extends Frontend {
             this.ligaturesAddon = new LigaturesAddon()
             this.xterm.loadAddon(this.ligaturesAddon)
         }
+
+        // Font family/size may have changed, so shaped layouts must be rebuilt.
+        this.syncBidiAddon()
+        this.invalidateBidi()
     }
 
     setZoom (zoom: number): void {
@@ -855,6 +870,7 @@ export class XTermFrontend extends Frontend {
         // eslint-disable-next-line @typescript-eslint/restrict-plus-operands
         this.xterm.options.lineHeight = Math.max(1, (this.configuredFontSize + this.configuredLinePadding * 2) / this.configuredFontSize)
         this.resizeHandler()
+        this.invalidateBidi()
     }
 
     /**
@@ -926,6 +942,56 @@ export class XTermFrontend extends Frontend {
         // explicit _renderRows(), forcing a full repaint
         this.resizeHandler()
         renderService?.handleResize(this.xterm.cols, this.xterm.rows)
+    }
+
+    /**
+     * Current grid-cell pixel size. xterm's char measure is authoritative;
+     * the bidi overlay positions glyphs on the same grid so font metrics stay
+     * identical to the native renderer.
+     */
+    private measureCellSize (): { width: number; height: number } {
+        const measure = this.xtermCore.charMeasure
+        const renderer = this.xtermCore.renderer
+        const dims = renderer?._renderService?._renderer?._dimensions
+            ?? this.xtermCore._renderService?._renderer?._dimensions
+        const cell = dims?.css?.cell
+            ?? measure?._renderService?._renderer?._dimensions?.css?.cell
+        const el = this.xterm.element as HTMLElement | undefined
+        const width = cell?.width
+            ?? (el?.clientWidth ? el.clientWidth / Math.max(1, this.xterm.cols) : 8)
+        const height = cell?.height
+            ?? (el?.clientHeight ? el.clientHeight / Math.max(1, this.xterm.rows) : 16)
+        return { width, height }
+    }
+
+    /** Drop bidi layout caches whenever font metrics or size change. */
+    private invalidateBidi (): void {
+        this.bidiAddon?.invalidate()
+    }
+
+    /** Create or remove the bidi overlay according to the current config. */
+    private syncBidiAddon (): void {
+        const enabled = this.configService.store.terminal.bidirectionalText !== false
+        if (enabled && !this.bidiAddon) {
+            this.bidiAddon = new BidiAddon({
+                getCellSize: () => this.measureCellSize(),
+                getBackground: () => (this.configuredTheme.background as string | undefined)
+                    ?? getXtermBackgroundColor(
+                        this.configService,
+                        this.themes,
+                        this.configService.store.terminal.colorScheme,
+                    ),
+                getFont: () => ({
+                    family: this.xterm.options.fontFamily as string,
+                    size: this.xterm.options.fontSize as number,
+                    lineHeight: this.xterm.options.lineHeight as number,
+                }),
+            })
+            this.xterm.loadAddon(this.bidiAddon)
+        } else if (!enabled && this.bidiAddon) {
+            this.bidiAddon.dispose()
+            this.bidiAddon = undefined
+        }
     }
 
     private getSelectionAsHTML (): string {
